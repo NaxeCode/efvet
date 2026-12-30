@@ -163,6 +163,27 @@ public sealed class EfMigrationAnalyzerTests
         Assert.Equal(risk, Has(Analyze($"""migrationBuilder.AlterColumn<{after}>("A", "T", oldClrType: typeof({before}));"""), "EF006"));
     }
 
+    [Theory]
+    [InlineData(SqlDialect.Auto, "character varying(256)", "text", false)]
+    [InlineData(SqlDialect.Postgres, "varchar(256)", "text", false)]
+    [InlineData(SqlDialect.Postgres, "text", "character varying(256)", true)]
+    [InlineData(SqlDialect.SqlServer, "varchar(256)", "text", true)]
+    public void PostgresTextRemovesTheLengthLimit(SqlDialect dialect, string before, string after, bool risk)
+    {
+        var findings = Analyze($"""
+            migrationBuilder.AlterColumn<string>("Key", "Credentials", type: "{after}", oldType: "{before}", nullable: true);
+            """, new() { Dialect = dialect });
+        Assert.Equal(risk, Has(findings, "EF006"));
+    }
+
+    [Fact]
+    public void ExplicitTextDoesNotImplySqlServerInAutoMode()
+    {
+        const string add = """migrationBuilder.AddColumn<string>("Note", "Orders", type: "TEXT", nullable: true);""";
+        Assert.Empty(Analyze(add));
+        Assert.True(Has(Analyze(add, new() { Dialect = SqlDialect.SqlServer }), "EF011"));
+    }
+
     [Fact]
     public void WideningAlterColumnIsSafe()
     {

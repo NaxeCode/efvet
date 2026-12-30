@@ -16,7 +16,7 @@ public static class Program
         Check a migration file or directory (default: current directory).
           --since <git-ref>                      Scan files changed since the merge base
           --config <path>                        Use this file instead of finding .efvet.json
-          --dialect auto|sqlserver|postgres      Override SQL dialect
+          --dialect auto|sqlserver|postgres|sqlite  Override SQL dialect
           --format text|json|github|sarif        Output format (default: text)
           --fail-on error|warning|info|off       Minimum failing severity (default: error)
           --include-down                         Apply the threshold to rollback findings too

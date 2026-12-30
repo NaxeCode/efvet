@@ -79,7 +79,14 @@ public static partial class EfMigrationAnalyzer
                 case "DropColumn": destructive = true; Report("EF001"); break;
                 case "DropTable": destructive = true; Report("EF002"); break;
                 case "RenameColumn": destructive = true; Report("EF003"); break;
-                case "RenameTable": destructive = true; Report("EF004"); break;
+                case "RenameTable":
+                    // SQLite has no schemas. Its provider emits SQL only for a name change.
+                    if (dialect == SqlDialect.Sqlite && (args.Get("newName", 2) is null ||
+                        args.Value("name", 0) is string from && args.Value("newName", 2) is string to && from == to))
+                        continue;
+                    destructive = true;
+                    Report("EF004");
+                    break;
                 case "CreateTable":
                     additive = true;
                     if (context.Direction == Direction.Up && args.Table("name", 0, 2) is { } table &&
@@ -94,14 +101,14 @@ public static partial class EfMigrationAnalyzer
                          string.IsNullOrWhiteSpace(literal.Token.ValueText))) Report("EF005");
                     if (defaultSql is LiteralExpressionSyntax { Token.Value: string value } &&
                         SqlMigrationAnalyzer.HasVolatileDefault(value)) Report("EF009");
-                    if (dialect != SqlDialect.Postgres && member is GenericNameSyntax generic &&
+                    if (dialect is SqlDialect.Auto or SqlDialect.SqlServer && member is GenericNameSyntax generic &&
                         generic.TypeArgumentList.Arguments is [var column] && TypeName(column) is "string" or "String" &&
-                        IsUnbounded(args)) Report("EF011");
+                        IsUnbounded(args, dialect)) Report("EF011");
                     break;
                 case "AlterColumn":
                     if (args.Value("nullable", 7) is false && args.Value("oldNullable", 16) is true ||
                         args.Value("maxLength", 4) is int length && args.Value("oldMaxLength", 14) is int oldLength && length < oldLength ||
-                        RiskyConversion(args, member)) Report("EF006");
+                        RiskyConversion(args, member, dialect)) Report("EF006");
                     break;
                 case "CreateIndex":
                     if (created != null && args.Table("table", 1, 3) is { } target &&
@@ -128,17 +135,17 @@ public static partial class EfMigrationAnalyzer
         if (additive && destructive) context.Report("EF014", method.SpanStart);
     }
 
-    private static bool RiskyConversion(Arguments args, SimpleNameSyntax member)
+    private static bool RiskyConversion(Arguments args, SimpleNameSyntax member, SqlDialect dialect)
     {
         if (args.Value("type", 2) is string type && args.Value("oldType", 12) is string oldType)
-            return !Compatible(oldType, type);
+            return !Compatible(oldType, type, dialect);
         return member is GenericNameSyntax { TypeArgumentList.Arguments: [var current] } &&
             args.Get("oldClrType", 11) is TypeOfExpressionSyntax previous &&
             TypeName(previous.Type) is string before && TypeName(current) is string after &&
-            !Compatible(before, after);
+            !Compatible(before, after, dialect);
     }
 
-    private static bool Compatible(string before, string after)
+    private static bool Compatible(string before, string after, SqlDialect dialect)
     {
         if (before.Equals(after, StringComparison.OrdinalIgnoreCase)) return true;
         static string Normalize(string type) => type.Trim().ToLowerInvariant() switch
@@ -155,7 +162,11 @@ public static partial class EfMigrationAnalyzer
             return true;
 
         int open = from.IndexOf('(');
-        if (open < 0 || to.IndexOf('(') != open || !from.EndsWith(')') || !to.EndsWith(')') ||
+        if (open < 0 || !from.EndsWith(')')) return false;
+        if (to == "text" && (dialect is SqlDialect.Auto or SqlDialect.Postgres && from[..open] == "character varying" ||
+                             dialect == SqlDialect.Postgres && from[..open] == "varchar"))
+            return int.TryParse(from.AsSpan(open + 1, from.Length - open - 2), out _);
+        if (to.IndexOf('(') != open || !to.EndsWith(')') ||
             from[..open] is not ("nvarchar" or "varchar" or "character varying" or "varbinary") ||
             !from.AsSpan(0, open).SequenceEqual(to.AsSpan(0, open))) return false;
         var size = to.AsSpan(open + 1, to.Length - open - 2).Trim();
@@ -163,10 +174,11 @@ public static partial class EfMigrationAnalyzer
             (size.SequenceEqual("max") || int.TryParse(size, out int newSize) && newSize >= oldSize);
     }
 
-    private static bool IsUnbounded(Arguments args)
+    private static bool IsUnbounded(Arguments args, SqlDialect dialect)
     {
         if (args.Value("type", 2) is string type)
         {
+            if (dialect == SqlDialect.Auto && type.Trim().Equals("text", StringComparison.OrdinalIgnoreCase)) return false;
             int open = type.IndexOf('('), close = type.IndexOf(')');
             if (open > 0 && close > open)
             {
@@ -188,8 +200,8 @@ public static partial class EfMigrationAnalyzer
         {
             var args = new Arguments(annotation.ArgumentList.Arguments);
             if (args.Value("value", 1) is true && args.Value("name", 0) is string key &&
-                (key == "SqlServer:Online" && dialect != SqlDialect.Postgres ||
-                 key == "Npgsql:CreatedConcurrently" && dialect != SqlDialect.SqlServer)) return true;
+                (key == "SqlServer:Online" && dialect is SqlDialect.Auto or SqlDialect.SqlServer ||
+                 key == "Npgsql:CreatedConcurrently" && dialect is SqlDialect.Auto or SqlDialect.Postgres)) return true;
             call = annotation;
         }
         return false;

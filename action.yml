@@ -13,7 +13,7 @@ inputs:
   config:
     description: Path to an alternative .efvet.json
   dialect:
-    description: Override the configured dialect (auto, sqlserver, postgres)
+    description: Override the configured dialect (auto, sqlserver, postgres, sqlite)
   format:
     description: Diagnostic format (github, text, sarif, json)
     default: github

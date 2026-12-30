@@ -1,3 +1,3 @@
 namespace EfVet.Core.Models;
 
-public enum SqlDialect { Auto, SqlServer, Postgres }
+public enum SqlDialect { Auto, SqlServer, Postgres, Sqlite }

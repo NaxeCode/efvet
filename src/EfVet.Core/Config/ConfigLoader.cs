@@ -63,7 +63,8 @@ public static class ConfigLoader
         "auto" => SqlDialect.Auto,
         "postgres" => SqlDialect.Postgres,
         "sqlserver" => SqlDialect.SqlServer,
-        _ => throw new ArgumentException($"Unknown SQL dialect '{value}'. Use auto, sqlserver or postgres.")
+        "sqlite" => SqlDialect.Sqlite,
+        _ => throw new ArgumentException($"Unknown SQL dialect '{value}'. Use auto, sqlserver, postgres or sqlite.")
     };
 
     public static Severity ParseSeverity(string value) => value?.ToLowerInvariant() switch

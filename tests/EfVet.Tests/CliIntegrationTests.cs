@@ -63,6 +63,34 @@ public class CliIntegrationTests
     }
 
     [Fact]
+    public void SqliteIgnoresSchemaMovesButStillReportsRealRenames()
+    {
+        using var dir = new TestDirectory();
+        var file = dir.Write("Move.cs", """
+            class Move : Migration {
+                void Up(MigrationBuilder b) {
+                    b.RenameTable(name: "Orders", schema: "sales", newName: "Orders");
+                    b.RenameTable("Items", "sales", "Products");
+                }
+                void Down(MigrationBuilder b) {
+                    b.RenameTable(name: "Orders", newName: "Orders", newSchema: "sales");
+                }
+            }
+            """);
+        var result = Run("check", file, "--dialect", "sqlite", "--format", "json");
+        Assert.Equal(1, result.Exit);
+        using var json = JsonDocument.Parse(result.Output);
+        var rename = Assert.Single(json.RootElement.EnumerateArray());
+        Assert.Equal("EF004", rename.GetProperty("ruleId").GetString());
+        Assert.Equal(4, rename.GetProperty("line").GetInt32());
+        foreach (var provider in new[] { "auto", "sqlserver", "postgres" })
+        {
+            using var other = JsonDocument.Parse(Run("check", file, "--dialect", provider, "--format", "json").Output);
+            Assert.Equal(3, other.RootElement.GetArrayLength());
+        }
+    }
+
+    [Fact]
     public void RulesAndExplainUseTheSameCatalog()
     {
         var list = Run("rules");
@@ -84,7 +112,7 @@ public class CliIntegrationTests
     [InlineData("check --since")]
     [InlineData("check --format yaml")]
     [InlineData("check --fail-on low")]
-    [InlineData("check --dialect sqlite")]
+    [InlineData("check --dialect mysql")]
     [InlineData("check --format --since HEAD")]
     [InlineData("check --since -p")]
     [InlineData("check --format text --format json")]

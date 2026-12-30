@@ -34,6 +34,38 @@ public class SqlMigrationAnalyzerTests
         AssertHas(ds, "EF002", 1, 1); AssertHas(ds, "EF010", 1, 1);
     }
     [Fact]
+    public void OnlyTheDropOfAKnownTemporaryTableIsSafe()
+    {
+        var findings = Sql("""
+            DROP TABLE IF EXISTS "Work";
+            CREATE TEMPORARY TABLE "Work" (id int);
+            CREATE TEMP TABLE other_work (id int);
+            INSERT INTO "Work" SELECT id FROM orders;
+            DROP TABLE public."Work";
+            DROP TABLE "Work";
+            DROP TABLE IF EXISTS other_work;
+            DROP TABLE "Work";
+            """);
+        Assert.Equal([1, 5, 8], findings.Where(d => d.RuleId == "EF002").Select(d => d.Line));
+        Assert.Equal([1, 5, 8], findings.Where(d => d.RuleId == "EF010").Select(d => d.Line));
+    }
+
+    [Theory]
+    [InlineData("DROP TABLE scratch, orders;")]
+    [InlineData("ROLLBACK; DROP TABLE scratch;")]
+    [InlineData("DROP TABLE pg_temp.scratch; DROP TABLE scratch;")]
+    [InlineData("DROP TABLE scratch CASCADE; DROP TABLE scratch;")]
+    [InlineData("ALTER TABLE scratch RENAME TO tmp; DROP TABLE scratch;")]
+    public void UncertainTempLifetimeOrAdditionalTargetsStillReportDrops(string sql)
+    {
+        var script = "CREATE TEMP TABLE scratch (id int); " + sql;
+        var findings = Sql(script);
+        int lastDrop = script.LastIndexOf("DROP TABLE", StringComparison.Ordinal) + 1;
+        Assert.Contains(findings, d => d.RuleId == "EF002" && d.Column == lastDrop);
+        Assert.Contains(findings, d => d.RuleId == "EF010" && d.Column == lastDrop);
+    }
+
+    [Fact]
     public void DropDatabase_ReportsEF010_Only()
     {
         var ds = Sql("DROP DATABASE Staging;");
