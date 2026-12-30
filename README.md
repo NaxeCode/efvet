@@ -88,6 +88,14 @@ migrationBuilder.Sql(
     suppressTransaction: true);
 ```
 
+For SQLite migrations, use `--dialect sqlite` to ignore schema moves that leave the table name unchanged. Other dialects still flag those moves. In `auto` mode, an explicit `text` column does not imply SQL Server. Use `--dialect sqlserver` to check that mapping with `EF011`.
+
+## Empirical evidence & benchmark
+
+The [corpus benchmark](docs/corpus-benchmark.md) covers 91 migrations from six public repositories. Review found 48 false positives in 0.1.0. Version 0.2.0 removed 22 in `auto` mode and the other 26 with `sqlite` selected for Jellyfin.
+
+The [PostgreSQL experiments](docs/empirical-evidence.md) show which changes rewrote populated tables and which statements failed. The [two session probes](benchmarks/README.md) let you check contention on a full server.
+
 ## Rules
 
 | Rule | Default | What it catches |

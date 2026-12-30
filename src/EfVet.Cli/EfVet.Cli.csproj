@@ -6,7 +6,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>efvet</ToolCommandName>
     <PackageId>EfVet</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>Static migration linter for Entity Framework Core and SQL. Catches unsafe schema changes before deployment.</Description>
     <PackageProjectUrl>https://naxe.dev/projects/efvet/</PackageProjectUrl>
     <PackageTags>dotnet;ef-core;migrations;roslyn;linter;sql</PackageTags>
