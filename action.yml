@@ -1,0 +1,47 @@
+name: efvet
+description: Check Entity Framework migrations and SQL scripts for unsafe schema changes.
+author: Aladdin Ali
+branding:
+  icon: database
+  color: blue
+inputs:
+  path:
+    description: File or directory to check, relative to the workspace
+    default: '.'
+  since:
+    description: Git ref to compare with HEAD (requires checkout with fetch-depth 0)
+  config:
+    description: Path to an alternative .efvet.json
+  dialect:
+    description: Override the configured dialect (auto, sqlserver, postgres)
+  format:
+    description: Diagnostic format (github, text, sarif, json)
+    default: github
+  fail-on:
+    description: Override the failure threshold (error, warning, info, off)
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: '10.0.x'
+    - name: Build efvet
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: dotnet build src/EfVet.Cli/EfVet.Cli.csproj -c Release --nologo
+    - name: Check migrations
+      shell: bash
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        SINCE: ${{ inputs.since }}
+        CONFIG: ${{ inputs.config }}
+        DIALECT: ${{ inputs.dialect }}
+        FORMAT: ${{ inputs.format }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        args=(check "$SCAN_PATH" --format "$FORMAT")
+        if [[ -n "$SINCE" ]]; then args+=(--since "$SINCE"); fi
+        if [[ -n "$CONFIG" ]]; then args+=(--config "$CONFIG"); fi
+        if [[ -n "$DIALECT" ]]; then args+=(--dialect "$DIALECT"); fi
+        if [[ -n "$FAIL_ON" ]]; then args+=(--fail-on "$FAIL_ON"); fi
+        dotnet "$GITHUB_ACTION_PATH/src/EfVet.Cli/bin/Release/net10.0/EfVet.Cli.dll" "${args[@]}"

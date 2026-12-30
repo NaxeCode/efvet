@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build -c Release
+      - run: dotnet test -c Release --no-build
+      - run: dotnet pack src/EfVet.Cli/EfVet.Cli.csproj -c Release --no-build -o ./artifacts
+      - name: Exercise the packaged command
+        shell: bash
+        run: |
+          dotnet tool install --tool-path "$RUNNER_TEMP/tools" --source ./artifacts EfVet
+          efvet="$RUNNER_TEMP/tools/efvet"
+          "$efvet" check examples/safe
+          status=0
+          "$efvet" check examples/unsafe --format sarif > "$RUNNER_TEMP/results.sarif" || status=$?
+          test "$status" = 1
+          jq -e '.version == "2.1.0" and any(.runs[0].results[]; .ruleId == "EF001")' "$RUNNER_TEMP/results.sarif"
+      - name: Run the composite action on the safe migration
+        uses: ./
+        with:
+          path: examples/safe
+          dialect: sqlserver
+          fail-on: info

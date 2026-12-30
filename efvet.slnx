@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EfVet.Core/EfVet.Core.csproj" />
+    <Project Path="src/EfVet.Cli/EfVet.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EfVet.Tests/EfVet.Tests.csproj" />
+  </Folder>
+</Solution>
