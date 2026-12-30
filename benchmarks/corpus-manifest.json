@@ -1,0 +1,142 @@
+{
+  "summary": {
+    "files": 91,
+    "baselineCommit": "98ac40736f42bf0c01b46abf12c908fd9aca36f5",
+    "runs": [
+      { "version": "0.1.0", "dialects": "auto", "up": 149, "down": 236, "diagnostics": 385, "falsePositives": 48 },
+      { "version": "0.2.0", "dialects": "auto", "up": 138, "down": 225, "diagnostics": 363, "falsePositives": 26 },
+      { "version": "0.2.0", "dialects": "manifest", "up": 125, "down": 212, "diagnostics": 337, "falsePositives": 0 }
+    ],
+    "retained": { "upRisks": 110, "upStringAdvisories": 12, "upNotChecked": 3, "downRisks": 212 }
+  },
+  "repositories": [
+    {
+      "repo": "dotnet/eShop",
+      "sha": "f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+      "paths": [
+        "src/Catalog.API/Infrastructure/Migrations/20231009153249_Initial.cs",
+        "src/Catalog.API/Infrastructure/Migrations/20231018163051_RemoveHiLoAndIndexCatalogName.cs",
+        "src/Catalog.API/Infrastructure/Migrations/20231026091140_Outbox.cs",
+        "src/Identity.API/Data/Migrations/20230925223402_InitialMigration.cs",
+        "src/Identity.API/Data/Migrations/20261117125859_RemoveSensitiveCardProfileData.cs",
+        "src/Ordering.Infrastructure/Migrations/20230925222426_Initial.cs",
+        "src/Ordering.Infrastructure/Migrations/20231021004633_FixOrderitemseqSchema.cs",
+        "src/Ordering.Infrastructure/Migrations/20231026091055_Outbox.cs",
+        "src/Ordering.Infrastructure/Migrations/20240106121712_UseEnumForOrderStatus.cs",
+        "src/Ordering.Infrastructure/Migrations/20261118154013_RemoveSensitivePaymentMethodData.cs",
+        "src/Webhooks.API/Migrations/20230925222606_Initial.cs"
+      ]
+    },
+    {
+      "repo": "dotnet-architecture/eShopOnWeb",
+      "sha": "4da8212117e87d808d4bbc7da6286fd2147ce606",
+      "paths": [
+        "src/Infrastructure/Data/Migrations/20201202111507_InitialModel.cs",
+        "src/Infrastructure/Data/Migrations/20211026175614_FixBuyerId.cs",
+        "src/Infrastructure/Data/Migrations/20211231093753_FixShipToAddress.cs",
+        "src/Infrastructure/Identity/Migrations/20201202111612_InitialIdentityModel.cs"
+      ]
+    },
+    {
+      "repo": "abpframework/abp",
+      "sha": "c6e06f23efc7c87cf5e963f724bd325a98a3c157",
+      "paths": [
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180621080811_Added_Blog_And_Post.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180621104350_Added_Identity_Module.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180629064225_Added_Url_To_Posts.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180816103331_Added_Tags_And_Comments.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180817055949_ReplyComment_Nullable.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180817060722_ReplyComment_Not_Required.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180906065034_Added_ReadCount_To_Post.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180911082243_added_CoverImage.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180912113852_Added_BlogUsers.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180918060116_Added_SocialLinks_To_Blog.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180918061015_SocialLinks_Made_Nullable.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20180924134933_Removed_Social_Links.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20181108104704_Identity_Changes.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20181108114856_Added_BlogId_To_Tags.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20181211141402_AggregateRoot_Changes.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20200402110128_Added_Post_Description.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20200525053003_Added_OrganizationUnits.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20200722033428_Added_SecurityLogs.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20200810022522_IdentityUserIsExternal.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20200922115311_Added_BlobStoing.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20201013055410_AddLinkUser.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20211207092030_User_IsActive.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20220504031950_Add_IsActive_To_BlogUser.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20230504070814_Added_BlogUser_Optionals.cs",
+        "modules/blogging/app/Volo.BloggingTestApp.EntityFrameworkCore/Migrations/20240404113615_SyncMigrations.cs"
+      ]
+    },
+    {
+      "repo": "bitwarden/server",
+      "sha": "927625a8e0c9b56d7bdf499ba8ca172e8f763284",
+      "paths": [
+        "util/PostgresMigrations/Migrations/20211011145128_SplitManageCollectionsPermissions2.cs",
+        "util/PostgresMigrations/Migrations/20211021204521_SetMaxAutoscaleSeatsToCurrentSeatCount.cs",
+        "util/PostgresMigrations/Migrations/20211108041547_KeyConnector.cs",
+        "util/PostgresMigrations/Migrations/20211108225011_OrganizationSponsorship.cs",
+        "util/PostgresMigrations/Migrations/20221129032517_OrganizationDomainClaimRenameNextRunCount.cs",
+        "util/PostgresMigrations/Migrations/20230106153838_SecretsManager.cs",
+        "util/PostgresMigrations/Migrations/20230113175441_Fix Navigation Properties.cs",
+        "util/PostgresMigrations/Migrations/20230720200747_2023-07-11_00_CollectionManagePermission.sql.cs",
+        "util/PostgresMigrations/Migrations/20231214162542_GrantIdWithIndexes.cs",
+        "util/PostgresMigrations/Migrations/20240724001647_MakeBlobNonNull.cs",
+        "util/PostgresMigrations/Migrations/20240828101424_FinalFlexibleCollectionsDataMigrations.cs",
+        "util/PostgresMigrations/Migrations/20250213120809_NotificationCenterBodyLength.cs",
+        "util/PostgresMigrations/Migrations/20250609182157_2025-06-09_00_AddMemberAccessReportStoreProcedure.sql.cs",
+        "util/PostgresMigrations/Migrations/20250613215536_2025-06-13-00_OrganizationReport.sql.cs",
+        "util/PostgresMigrations/Migrations/20250619184947_AddFiltersToOrganizationIntegrationConfiguration.cs",
+        "util/PostgresMigrations/Migrations/20250702155127_2025-06-26_00_AlterOrganizationReport.sql.cs",
+        "util/PostgresMigrations/Migrations/20250702155155_2025-07-01_00_AlterOrganizationApplication.sql.cs",
+        "util/PostgresMigrations/Migrations/20250716205125_AllowNullEventTypeOrganizationIntegrationConfiguration.cs",
+        "util/PostgresMigrations/Migrations/20260212191915_UpdateProviderGatewayColumnLengths.cs",
+        "util/PostgresMigrations/Migrations/20260224100001_UseMyItemsDataMigration.cs",
+        "util/PostgresMigrations/Migrations/20260508004730_SendKeyAndDataNotNull.cs",
+        "util/PostgresMigrations/Migrations/20260619194940_PopulateOrganizationUserRevocationReason.cs",
+        "util/PostgresMigrations/Migrations/20260706164709_UseRiskInsightsDataMigration.cs",
+        "util/PostgresMigrations/Migrations/20261207043448_WebAuthnCredentialPublicKeyLength.cs",
+        "util/PostgresMigrations/Migrations/20261215185440_WebAuthnCredentialEncryptedUserKeyMaxLength.cs"
+      ]
+    },
+    {
+      "repo": "duendesoftware/Samples",
+      "sha": "665f55afbe05336f2dec585a1af53ef0542ef2e3",
+      "paths": [
+        "IdentityServer/v8/AspNetIdentityPasskeys/IdentityServerAspNetIdentityPasskeys/Data/Migrations/20250826071304_IdentitySchemaVersion3.cs",
+        "IdentityServer/v8/Configuration/IdentityServerHost/Migrations/ConfigurationDb/20260610193411_UpdateV8.cs",
+        "IdentityServer/v8/Configuration/IdentityServerHost/Migrations/ConfigurationDb/20261207154054_UpdateV8_1.cs",
+        "IdentityServer/v8/Configuration/IdentityServerHost/Migrations/PersistedGrantDb/20260610193353_UpdateV8.cs",
+        "IdentityServer/v8/Configuration/IdentityServerHost/Migrations/PersistedGrantDb/20261207154051_UpdateV8_1.cs",
+        "IdentityServer/v8/Quickstarts/5_AspNetIdentity/src/IdentityServerAspNetIdentity/Data/Migrations/20240126214350_CustomProfileData.cs"
+      ]
+    },
+    {
+      "repo": "jellyfin/jellyfin",
+      "dialect": "sqlite",
+      "sha": "035e2cdfbd61feb6505a238b8f33558d233ae576",
+      "paths": [
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20200905220533_FixDisplayPreferencesIndex.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20201004171403_AddMaxActiveSessions.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20201204223655_AddCustomDisplayPreferences.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20210320181425_AddIndexesAndCollations.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20210407110544_NullableCustomPrefValue.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20210814002109_AddDevices.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20221022080052_AddIndexActivityLogsDateCreated.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20230526173516_RemoveEasyPassword.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20230626233818_AddTrickplayInfos.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20230923170422_UserCastReceiver.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20240729140605_AddMediaSegments.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20240928082930_MarkSegmentProviderIdNonNullable.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20250714044826_ResetJournalMode.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20260113203012_ChangeOwnerIdToGuid.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20260113233000_AddForeignKeyToOwnerId.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20260113233500_DropExtraIdsColumn.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20260522092303_AddNormalizedUsername.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20260524120336_AddUniqueNormalizedUsernameIndex.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20260815063607_RemoveOrphanedUserPermissionsAndPreferences.cs",
+        "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20261222121211_AddAudioSkipAndPartialPlayTracking.cs"
+      ]
+    }
+  ]
+}
