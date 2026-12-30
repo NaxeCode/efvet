@@ -1,0 +1,162 @@
+using EfVet.Core.Models;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Diagnostic = EfVet.Core.Models.Diagnostic;
+
+namespace EfVet.Core.Analyzers;
+
+public static partial class EfMigrationAnalyzer
+{
+    public static IReadOnlyList<Diagnostic> Analyze(string path, string source, EfVetConfig? config = null)
+    {
+        config ??= new();
+        var context = new AnalysisContext(path, source, config);
+        var root = CSharpSyntaxTree.ParseText(context.Text, path: path).GetRoot();
+        foreach (var trivia in root.DescendantTrivia())
+            if (trivia.IsKind(SyntaxKind.SingleLineCommentTrivia))
+                context.AddComment(trivia.SpanStart, trivia.ToString());
+
+        foreach (var type in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
+        {
+            var migration = type.BaseList?.Types.Select(b => TypeName(b.Type))
+                .FirstOrDefault(name => name is "Migration" or "DbMigration");
+            if (migration is null) continue;
+            var methods = type.Members.OfType<MethodDeclarationSyntax>();
+            var down = methods.FirstOrDefault(m => m.Identifier.ValueText == "Down");
+            bool emptyDown = down?.ExpressionBody is null && !(down?.Body?.Statements.Count > 0);
+            foreach (var method in methods)
+                if (method.Identifier.ValueText is "Up" or "Down")
+                    InspectMethod(method, migration == "DbMigration", emptyDown, context, config.Dialect);
+        }
+        return context.Diagnostics;
+    }
+
+    private static string? TypeName(TypeSyntax? type) => type switch
+    {
+        SimpleNameSyntax simple => simple.Identifier.ValueText,
+        QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+        AliasQualifiedNameSyntax alias => alias.Name.Identifier.ValueText,
+        PredefinedTypeSyntax predefined => predefined.Keyword.ValueText,
+        NullableTypeSyntax nullable => TypeName(nullable.ElementType),
+        _ => null
+    };
+
+    private static void InspectMethod(MethodDeclarationSyntax method, bool legacy, bool emptyDown,
+        AnalysisContext context, SqlDialect dialect)
+    {
+        var builder = method.ParameterList.Parameters.FirstOrDefault(p => TypeName(p.Type) == "MigrationBuilder");
+        bool additive = false, destructive = false, schema = false;
+        foreach (var call in method.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            SimpleNameSyntax? member = call.Expression switch
+            {
+                MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver } access
+                    when receiver.Identifier.ValueText == builder?.Identifier.ValueText => access.Name,
+                MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } access when legacy => access.Name,
+                SimpleNameSyntax direct when legacy => direct,
+                _ => null
+            };
+            if (member is null) continue;
+            string name = member.Identifier.ValueText;
+            var args = new Arguments(call.ArgumentList.Arguments);
+            void Report(string id) => context.Report(id, call.SpanStart, call.Span.End - 1);
+            switch (name)
+            {
+                case "DropColumn": destructive = true; Report("EF001"); break;
+                case "DropTable": destructive = true; Report("EF002"); break;
+                case "RenameColumn": destructive = true; Report("EF003"); break;
+                case "RenameTable": destructive = true; Report("EF004"); break;
+                case "CreateTable": additive = true; break;
+                case "AddColumn":
+                    additive = true;
+                    var defaultSql = args.Get("defaultValueSql", 9);
+                    if (args.Value("nullable", 7) is false && args.Get("defaultValue", 8) is null &&
+                        (defaultSql is null || defaultSql is LiteralExpressionSyntax literal &&
+                         string.IsNullOrWhiteSpace(literal.Token.ValueText))) Report("EF005");
+                    if (defaultSql is LiteralExpressionSyntax expression)
+                        InspectSql(call, expression, true, context, dialect, ref schema);
+                    if (dialect != SqlDialect.Postgres && member is GenericNameSyntax generic &&
+                        generic.TypeArgumentList.Arguments is [var column] && TypeName(column) is "string" or "String" &&
+                        IsUnbounded(args)) Report("EF011");
+                    break;
+                case "AlterColumn":
+                    if (args.Value("nullable", 7) is false && args.Value("oldNullable", 16) is true ||
+                        args.Value("maxLength", 4) is int length && args.Value("oldMaxLength", 14) is int oldLength && length < oldLength ||
+                        args.Value("type", 2) is string type && args.Value("oldType", 12) is string oldType &&
+                        !type.Equals(oldType, StringComparison.OrdinalIgnoreCase)) Report("EF006");
+                    break;
+                case "CreateIndex":
+                    if (!HasOnlineAnnotation(call, dialect)) Report("EF007");
+                    break;
+                case "AddForeignKey" or "AddCheckConstraint": Report("EF008"); break;
+                case "DropPrimaryKey" or "DropUniqueConstraint": Report("EF012"); break;
+                case "Sql":
+                    if (args.Get("sql", 0) is LiteralExpressionSyntax sql)
+                        InspectSql(call, sql, false, context, dialect, ref schema);
+                    continue;
+                case "AddPrimaryKey" or "AddUniqueConstraint" or "DropIndex" or "RenameIndex" or "DropForeignKey"
+                    or "DropCheckConstraint" or "EnsureSchema" or "DropSchema" or "AlterTable" or "CreateSequence"
+                    or "DropSequence" or "AlterSequence" or "RenameSequence" or "RestartSequence" or "AlterDatabase":
+                    break;
+                default: continue;
+            }
+            schema = true;
+        }
+        if (method.Identifier.ValueText != "Up") return;
+        if (schema && emptyDown) context.Report("EF013", method.SpanStart);
+        if (additive && destructive) context.Report("EF014", method.SpanStart);
+    }
+
+    private static bool IsUnbounded(Arguments args)
+    {
+        if (args.Value("type", 2) is string type)
+        {
+            int open = type.IndexOf('('), close = type.IndexOf(')');
+            if (open > 0 && close > open)
+            {
+                var size = type.AsSpan(open + 1, close - open - 1).Trim();
+                if (int.TryParse(size, out _)) return false;
+                if (size.Equals("max", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+        }
+        return args.Get("maxLength", 4) is null;
+    }
+
+    private static bool HasOnlineAnnotation(InvocationExpressionSyntax call, SqlDialect dialect)
+    {
+        while (call.Parent is MemberAccessExpressionSyntax
+            {
+                Name.Identifier.ValueText: "Annotation",
+                Parent: InvocationExpressionSyntax annotation
+            })
+        {
+            var args = new Arguments(annotation.ArgumentList.Arguments);
+            if (args.Value("value", 1) is true && args.Value("name", 0) is string key &&
+                (key == "SqlServer:Online" && dialect != SqlDialect.Postgres ||
+                 key == "Npgsql:CreatedConcurrently" && dialect != SqlDialect.SqlServer)) return true;
+            call = annotation;
+        }
+        return false;
+    }
+
+    // Positions follow MigrationBuilder.AddColumn<T> and AlterColumn<T> in EF Core 10.
+    private readonly struct Arguments(SeparatedSyntaxList<ArgumentSyntax> arguments)
+    {
+        public ExpressionSyntax? Get(string name, int position)
+        {
+            foreach (var argument in arguments)
+                if (argument.NameColon?.Name.Identifier.ValueText == name) return NonNull(argument.Expression);
+            return position < arguments.Count && arguments[position].NameColon is null
+                ? NonNull(arguments[position].Expression) : null;
+        }
+
+        private static ExpressionSyntax? NonNull(ExpressionSyntax expression) =>
+            expression.IsKind(SyntaxKind.NullLiteralExpression) ? null : expression;
+
+        public object? Value(string name, int position) => (Get(name, position) as LiteralExpressionSyntax)?.Token.Value;
+    }
+
+    static partial void InspectSql(InvocationExpressionSyntax call, LiteralExpressionSyntax literal,
+        bool isDefault, AnalysisContext context, SqlDialect dialect, ref bool schema);
+}
