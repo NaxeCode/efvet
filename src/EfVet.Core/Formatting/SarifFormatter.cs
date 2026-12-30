@@ -32,7 +32,8 @@ public static class SarifFormatter
         {
             ruleId = item.RuleId,
             level = Level(item.Severity),
-            message = new { text = $"{item.Message} {item.Suggestion}" },
+            properties = new { item.Direction },
+            message = new { text = $"[{item.Direction}] {item.Message} {item.Suggestion}" },
             locations = new[]
             {
                 new

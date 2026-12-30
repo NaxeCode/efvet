@@ -70,7 +70,7 @@ public class SuppressionAndConfigTests
     }
 
     [Theory]
-    [InlineData("{\"rules\":{\"EF015\":\"off\"}}")]
+    [InlineData("{\"rules\":{\"EF099\":\"off\"}}")]
     [InlineData("{\"rules\":{\"EF010\":\"disabled\"}}")]
     [InlineData("{\"failOn\":\"never\"}")]
     [InlineData("{\"exclude\":[null]}")]

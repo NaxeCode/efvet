@@ -14,12 +14,61 @@ public class CliIntegrationTests
     }
 
     [Fact]
+    public void UncheckedOperationsAreVisibleWithoutFailingTheDefaultCheck()
+    {
+        using var dir = new TestDirectory();
+        var file = dir.Write("Dynamic.cs", """
+            class M : Migration {
+                const string script = "DELETE FROM t";
+                void Up(MigrationBuilder b) {
+                    var script = Read();
+                    b.Sql(script);
+                    b.Sql($"DELETE FROM {table}");
+                    b.Sql(BuildSql());
+                    var alias = b;
+                    alias.DropTable("T");
+                    RunScript(b);
+                }
+            }
+            """);
+        var result = Run("check", file, "--format", "json");
+        Assert.Equal(0, result.Exit);
+        using var doc = JsonDocument.Parse(result.Output);
+        var notes = doc.RootElement.EnumerateArray().ToArray();
+        Assert.Equal([5, 6, 7, 8, 10], notes.Select(n => n.GetProperty("line").GetInt32()).ToArray());
+        Assert.All(notes, n =>
+        {
+            Assert.Equal("EF000", n.GetProperty("ruleId").GetString());
+            Assert.Equal("info", n.GetProperty("severity").GetString());
+            Assert.Contains("not checked", n.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+        });
+        Assert.Equal(1, Run("check", file, "--fail-on", "info").Exit);
+    }
+
+    [Fact]
+    public void RollbackNotesOnlyFailWhenIncluded()
+    {
+        using var dir = new TestDirectory();
+        var file = dir.Write("Rollback.cs", """class M : Migration { void Down(MigrationBuilder b) => b.Sql("DELETE FROM t"); }""");
+        var notes = Run("check", file, "--fail-on", "info", "--format", "json");
+        Assert.Equal(0, notes.Exit);
+        using var doc = JsonDocument.Parse(notes.Output);
+        Assert.Equal("Down", doc.RootElement[0].GetProperty("direction").GetString());
+        Assert.Equal("info", doc.RootElement[0].GetProperty("severity").GetString());
+        Assert.Contains("info EF010 [Down]", Run("check", file).Output);
+        Assert.Contains("::notice", Run("check", file, "--format", "github").Output);
+        var enforced = Run("check", "--include-down", file);
+        Assert.Equal(1, enforced.Exit);
+        Assert.Contains("error EF010 [Down]", enforced.Output);
+    }
+
+    [Fact]
     public void RulesAndExplainUseTheSameCatalog()
     {
         var list = Run("rules");
         Assert.Equal(0, list.Exit);
         string[] lines = list.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(14, lines.Length);
+        Assert.Contains(lines, line => line.StartsWith("EF015", StringComparison.Ordinal));
         foreach (string line in lines)
         {
             string id = line[..5];
@@ -39,6 +88,7 @@ public class CliIntegrationTests
     [InlineData("check --format --since HEAD")]
     [InlineData("check --since -p")]
     [InlineData("check --format text --format json")]
+    [InlineData("check --include-down --include-down")]
     [InlineData("check a b")]
     public void InvalidArgumentsGoToStderr(string command)
     {
@@ -61,6 +111,7 @@ public class CliIntegrationTests
         Assert.Equal(expected, result.Exit);
         using var json = JsonDocument.Parse(result.Output);
         Assert.Equal("EF007", json.RootElement[0].GetProperty("ruleId").GetString());
+        Assert.Equal("Sql", json.RootElement[0].GetProperty("direction").GetString());
     }
 
     [Fact]

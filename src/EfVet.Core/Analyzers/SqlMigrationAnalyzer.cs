@@ -17,7 +17,8 @@ public static class SqlMigrationAnalyzer
 
     internal delegate void Report(string id, int offset, int start, int end);
 
-    internal static bool Scan(string sql, SqlDialect dialect, Action<int, string> comment, Report report)
+    internal static bool Scan(string sql, SqlDialect dialect, Action<int, string> comment, Report report,
+        bool migrationTransaction = false)
     {
         Tokens tokens = CollectionsMarshal.AsSpan(SqlLexer.Tokenize(sql, comment));
         bool schema = false;
@@ -44,9 +45,12 @@ public static class SqlMigrationAnalyzer
                     schema = true;
                     int index = At(statement, 1) == "UNIQUE" ? 2 : 1;
                     if (At(statement, index) is "CLUSTERED" or "NONCLUSTERED") index++;
-                    if (At(statement, index) == "INDEX" &&
-                        !(dialect != SqlDialect.SqlServer && At(statement, index + 1) == "CONCURRENTLY") &&
-                        !(dialect != SqlDialect.Postgres && Contains(statement, "ONLINE", "=", "ON"))) Emit("EF007");
+                    if (At(statement, index) != "INDEX") break;
+                    if (dialect != SqlDialect.SqlServer && At(statement, index + 1) == "CONCURRENTLY")
+                    {
+                        if (migrationTransaction) Emit("EF015");
+                    }
+                    else if (dialect == SqlDialect.Postgres || !Contains(statement, "ONLINE", "=", "ON")) Emit("EF007");
                     break;
                 case "TRUNCATE": Emit("EF010"); break;
                 case "DELETE" when At(statement, 1) == "FROM":
@@ -76,6 +80,8 @@ public static class SqlMigrationAnalyzer
             if (depth != 0) continue;
             if (word == ";") return i + 1;
             if (i == 0) continue;
+            if (word == "UPDATE" && tokens[i - 1].Text == "DO" && At(tokens, i + 1) == "SET" &&
+                Contains(tokens[..i], "ON", "CONFLICT")) continue;
             if (word is "GO" or "CREATE" or "TRUNCATE" or "EXEC" or "EXECUTE" or "INSERT" or "SELECT" ||
                 word == "ALTER" && At(tokens, i + 1) == "TABLE" ||
                 word == "DROP" && (At(tokens, i + 1) is "TABLE" or "DATABASE" || tokens[0].Text != "ALTER") ||

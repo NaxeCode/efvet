@@ -19,6 +19,7 @@ public static class Program
           --dialect auto|sqlserver|postgres      Override SQL dialect
           --format text|json|github|sarif        Output format (default: text)
           --fail-on error|warning|info|off       Minimum failing severity (default: error)
+          --include-down                         Apply the threshold to rollback findings too
 
         Exit codes: 0 success, 1 findings at or above threshold, 2 usage or scan error.
         """;
@@ -77,9 +78,10 @@ public static class Program
                 target = option;
                 continue;
             }
+            if (!seen.Add(option)) throw new ArgumentException($"Duplicate option '{option}'.");
+            if (option == "--include-down") continue;
             if (option is not ("--dialect" or "--fail-on" or "--format" or "--since" or "--config"))
                 throw new ArgumentException($"Unknown option '{option}'.");
-            if (!seen.Add(option)) throw new ArgumentException($"Duplicate option '{option}'.");
             if (++i >= args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith('-'))
                 throw new ArgumentException($"Expected a value for {option}.");
             string value = args[i];
@@ -103,10 +105,16 @@ public static class Program
         }
         target ??= ".";
         var config = ConfigLoader.Load(target, configPath);
-        config = config with { Dialect = dialect ?? config.Dialect, FailOn = failOn ?? config.FailOn };
+        config = config with
+        {
+            Dialect = dialect ?? config.Dialect,
+            FailOn = failOn ?? config.FailOn,
+            IncludeDown = seen.Contains("--include-down")
+        };
         var changed = since == null ? null : GitDiffResolver.Resolve(target, since);
         var findings = MigrationScanner.Scan(target, config, changed);
         format(output, findings);
-        return findings.Any(item => item.Severity >= config.FailOn) ? 1 : 0;
+        return findings.Any(item => (config.IncludeDown || item.Direction != Direction.Down) &&
+            item.Severity >= config.FailOn) ? 1 : 0;
     }
 }

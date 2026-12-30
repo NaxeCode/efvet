@@ -17,6 +17,7 @@ public static partial class EfMigrationAnalyzer
             if (trivia.IsKind(SyntaxKind.SingleLineCommentTrivia))
                 context.AddComment(trivia.SpanStart, trivia.ToString());
 
+        SemanticModel? model = null;
         foreach (var type in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
         {
             var migration = type.BaseList?.Types.Select(b => TypeName(b.Type))
@@ -27,7 +28,7 @@ public static partial class EfMigrationAnalyzer
             bool emptyDown = down?.ExpressionBody is null && !(down?.Body?.Statements.Count > 0);
             foreach (var method in methods)
                 if (method.Identifier.ValueText is "Up" or "Down")
-                    InspectMethod(method, migration == "DbMigration", emptyDown, context, config.Dialect);
+                    InspectMethod(method, migration == "DbMigration", emptyDown, context, config.Dialect, ref model);
         }
         return context.Diagnostics;
     }
@@ -43,12 +44,24 @@ public static partial class EfMigrationAnalyzer
     };
 
     private static void InspectMethod(MethodDeclarationSyntax method, bool legacy, bool emptyDown,
-        AnalysisContext context, SqlDialect dialect)
+        AnalysisContext context, SqlDialect dialect, ref SemanticModel? model)
     {
+        context.Direction = method.Identifier.ValueText == "Up" ? Direction.Up : Direction.Down;
         var builder = method.ParameterList.Parameters.FirstOrDefault(p => TypeName(p.Type) == "MigrationBuilder");
         bool additive = false, destructive = false, schema = false;
-        foreach (var call in method.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        HashSet<(string Name, string? Schema, SyntaxNode Scope)>? created = null;
+        foreach (var node in method.DescendantNodes())
         {
+            if (node is IdentifierNameSyntax identifier && identifier.Identifier.ValueText == builder?.Identifier.ValueText)
+            {
+                ExpressionSyntax use = identifier;
+                while (use.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax)
+                    use = (ExpressionSyntax)use.Parent;
+                if (use.Parent is EqualsValueClauseSyntax or ArgumentSyntax ||
+                    use.Parent is AssignmentExpressionSyntax assignment && assignment.Right == use)
+                    context.Report("EF000", use.SpanStart, message: "Builder alias or helper not checked.");
+            }
+            if (node is not InvocationExpressionSyntax call) continue;
             SimpleNameSyntax? member = call.Expression switch
             {
                 MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver } access
@@ -67,15 +80,20 @@ public static partial class EfMigrationAnalyzer
                 case "DropTable": destructive = true; Report("EF002"); break;
                 case "RenameColumn": destructive = true; Report("EF003"); break;
                 case "RenameTable": destructive = true; Report("EF004"); break;
-                case "CreateTable": additive = true; break;
+                case "CreateTable":
+                    additive = true;
+                    if (context.Direction == Direction.Up && args.Table("name", 0, 2) is { } table &&
+                        call.Parent is ExpressionStatementSyntax { Parent: BlockSyntax block })
+                        (created ??= []).Add((table.Name, table.Schema, block));
+                    break;
                 case "AddColumn":
                     additive = true;
                     var defaultSql = args.Get("defaultValueSql", 9);
                     if (args.Value("nullable", 7) is false && args.Get("defaultValue", 8) is null &&
                         (defaultSql is null || defaultSql is LiteralExpressionSyntax literal &&
                          string.IsNullOrWhiteSpace(literal.Token.ValueText))) Report("EF005");
-                    if (defaultSql is LiteralExpressionSyntax expression)
-                        InspectSql(call, expression, true, context, dialect, ref schema);
+                    if (defaultSql is LiteralExpressionSyntax { Token.Value: string value } &&
+                        SqlMigrationAnalyzer.HasVolatileDefault(value)) Report("EF009");
                     if (dialect != SqlDialect.Postgres && member is GenericNameSyntax generic &&
                         generic.TypeArgumentList.Arguments is [var column] && TypeName(column) is "string" or "String" &&
                         IsUnbounded(args)) Report("EF011");
@@ -83,17 +101,19 @@ public static partial class EfMigrationAnalyzer
                 case "AlterColumn":
                     if (args.Value("nullable", 7) is false && args.Value("oldNullable", 16) is true ||
                         args.Value("maxLength", 4) is int length && args.Value("oldMaxLength", 14) is int oldLength && length < oldLength ||
-                        args.Value("type", 2) is string type && args.Value("oldType", 12) is string oldType &&
-                        !type.Equals(oldType, StringComparison.OrdinalIgnoreCase)) Report("EF006");
+                        RiskyConversion(args, member)) Report("EF006");
                     break;
                 case "CreateIndex":
+                    if (created != null && args.Table("table", 1, 3) is { } target &&
+                        call.Ancestors().OfType<BlockSyntax>().Any(b => created.Contains((target.Name, target.Schema, b)))) break;
                     if (!HasOnlineAnnotation(call, dialect)) Report("EF007");
                     break;
                 case "AddForeignKey" or "AddCheckConstraint": Report("EF008"); break;
                 case "DropPrimaryKey" or "DropUniqueConstraint": Report("EF012"); break;
                 case "Sql":
-                    if (args.Get("sql", 0) is LiteralExpressionSyntax sql)
-                        InspectSql(call, sql, false, context, dialect, ref schema);
+                    if (args.Get("sql", 0) is { } expression && ResolveSql(expression, ref model) is string sql)
+                        schema |= InspectSql(call, expression, sql, context, dialect);
+                    else context.Report("EF000", call.SpanStart, call.Span.End - 1, message: "Dynamic SQL not checked.");
                     continue;
                 case "AddPrimaryKey" or "AddUniqueConstraint" or "DropIndex" or "RenameIndex" or "DropForeignKey"
                     or "DropCheckConstraint" or "EnsureSchema" or "DropSchema" or "AlterTable" or "CreateSequence"
@@ -106,6 +126,41 @@ public static partial class EfMigrationAnalyzer
         if (method.Identifier.ValueText != "Up") return;
         if (schema && emptyDown) context.Report("EF013", method.SpanStart);
         if (additive && destructive) context.Report("EF014", method.SpanStart);
+    }
+
+    private static bool RiskyConversion(Arguments args, SimpleNameSyntax member)
+    {
+        if (args.Value("type", 2) is string type && args.Value("oldType", 12) is string oldType)
+            return !Compatible(oldType, type);
+        return member is GenericNameSyntax { TypeArgumentList.Arguments: [var current] } &&
+            args.Get("oldClrType", 11) is TypeOfExpressionSyntax previous &&
+            TypeName(previous.Type) is string before && TypeName(current) is string after &&
+            !Compatible(before, after);
+    }
+
+    private static bool Compatible(string before, string after)
+    {
+        if (before.Equals(after, StringComparison.OrdinalIgnoreCase)) return true;
+        static string Normalize(string type) => type.Trim().ToLowerInvariant() switch
+        {
+            "short" or "int16" => "smallint",
+            "integer" or "int32" => "int",
+            "long" or "int64" => "bigint",
+            "single" or "real" => "float",
+            "double precision" => "double",
+            var other => other
+        };
+        string from = Normalize(before), to = Normalize(after);
+        if (from == to || (from, to) is ("smallint", "int" or "bigint") or ("int", "bigint") or ("float", "double"))
+            return true;
+
+        int open = from.IndexOf('(');
+        if (open < 0 || to.IndexOf('(') != open || !from.EndsWith(')') || !to.EndsWith(')') ||
+            from[..open] is not ("nvarchar" or "varchar" or "character varying" or "varbinary") ||
+            !from.AsSpan(0, open).SequenceEqual(to.AsSpan(0, open))) return false;
+        var size = to.AsSpan(open + 1, to.Length - open - 2).Trim();
+        return int.TryParse(from.AsSpan(open + 1, from.Length - open - 2), out int oldSize) &&
+            (size.SequenceEqual("max") || int.TryParse(size, out int newSize) && newSize >= oldSize);
     }
 
     private static bool IsUnbounded(Arguments args)
@@ -155,8 +210,16 @@ public static partial class EfMigrationAnalyzer
             expression.IsKind(SyntaxKind.NullLiteralExpression) ? null : expression;
 
         public object? Value(string name, int position) => (Get(name, position) as LiteralExpressionSyntax)?.Token.Value;
-    }
 
-    static partial void InspectSql(InvocationExpressionSyntax call, LiteralExpressionSyntax literal,
-        bool isDefault, AnalysisContext context, SqlDialect dialect, ref bool schema);
+        public (string Name, string? Schema)? Table(string name, int position, int schemaPosition)
+        {
+            if (Value(name, position) is not string table) return null;
+            return Get("schema", schemaPosition) switch
+            {
+                null => (table, null),
+                LiteralExpressionSyntax { Token.Value: string schema } => (table, schema),
+                _ => null
+            };
+        }
+    }
 }

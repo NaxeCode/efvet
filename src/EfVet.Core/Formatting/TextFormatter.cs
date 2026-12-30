@@ -15,7 +15,7 @@ public static class TextFormatter
                 case Severity.Warning: warnings++; break;
                 case Severity.Info: info++; break;
             }
-            output.WriteLine($"{item.FilePath}({item.Line},{item.Column}): {item.Severity.ToString().ToLowerInvariant()} {item.RuleId}: {item.Message}");
+            output.WriteLine($"{item.FilePath}({item.Line},{item.Column}): {item.Severity.ToString().ToLowerInvariant()} {item.RuleId} [{item.Direction}]: {item.Message}");
             output.WriteLine($"  hint: {item.Suggestion}");
         }
         output.WriteLine($"{errors} error(s), {warnings} warning(s), {info} info");

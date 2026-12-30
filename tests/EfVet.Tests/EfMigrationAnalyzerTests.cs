@@ -48,6 +48,22 @@ public sealed class EfMigrationAnalyzerTests
     }
 
     [Fact]
+    public void OnlyEarlierCreatesInTheSameSchemaProtectAnIndex()
+    {
+        var findings = Analyze("""
+            migrationBuilder.CreateIndex("before", "T", "Id");
+            migrationBuilder.CreateTable("T", t => new { Id = t.Column<int>() });
+            migrationBuilder.CreateIndex("fresh", "T", "Id");
+            migrationBuilder.CreateIndex("other", "T", "Id", schema: "archive");
+            migrationBuilder.CreateTable(name: "T", schema: "archive", columns: t => new { Id = t.Column<int>() });
+            migrationBuilder.CreateIndex(name: "fresh2", table: "T", column: "Id", schema: "archive");
+            """);
+        Assert.Collection(findings,
+            d => Assert.Contains("before", d.Snippet),
+            d => Assert.Contains("other", d.Snippet));
+    }
+
+    [Fact]
     public void DownOperationsAreCheckedToo()
     {
         var source = """
@@ -122,6 +138,29 @@ public sealed class EfMigrationAnalyzerTests
     public void NarrowingAlterColumnReportsEf006(string body)
     {
         Assert.True(Has(Analyze(body), "EF006"), body);
+    }
+
+    [Theory]
+    [InlineData("int", "bigint", false)]
+    [InlineData("smallint", "int", false)]
+    [InlineData("float", "double", false)]
+    [InlineData("nvarchar(100)", "NVARCHAR(200)", false)]
+    [InlineData("bigint", "int", true)]
+    [InlineData("nvarchar(100)", "varchar(200)", true)]
+    [InlineData("int", "uuid", true)]
+    public void TypeChangesStillCheckCompatibilityWhenNullabilityRelaxes(string before, string after, bool risk)
+    {
+        var findings = Analyze($"""migrationBuilder.AlterColumn<int>("A", "T", type: "{after}", oldType: "{before}", oldNullable: false, nullable: true);""");
+        Assert.Equal(risk, Has(findings, "EF006"));
+    }
+
+    [Theory]
+    [InlineData("long", "int", false)]
+    [InlineData("int", "long", true)]
+    [InlineData("Guid", "string", true)]
+    public void ClrTypeChangesWithoutStoreTypes(string after, string before, bool risk)
+    {
+        Assert.Equal(risk, Has(Analyze($"""migrationBuilder.AlterColumn<{after}>("A", "T", oldClrType: typeof({before}));"""), "EF006"));
     }
 
     [Fact]
@@ -266,6 +305,25 @@ public sealed class EfMigrationAnalyzerTests
         Assert.True(Has(EfMigrationAnalyzer.Analyze("M.cs", source), "EF010"));
     }
 
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("UNIQUE ", ", suppressTransaction: false")]
+    public void ConcurrentIndexRequiresTransactionSuppression(string unique, string option)
+    {
+        var result = Assert.Single(Analyze($"""migrationBuilder.Sql("CREATE {unique}INDEX CONCURRENTLY ix ON t (id)"{option});"""));
+        Assert.Equal(("EF015", Severity.Warning), (result.RuleId, result.Severity));
+        Assert.Contains("suppressTransaction: true", result.Suggestion);
+    }
+
+    [Fact]
+    public void SuppressedAndStandaloneConcurrentIndexesNeedNoTransactionWarning()
+    {
+        const string sql = "CREATE UNIQUE INDEX CONCURRENTLY ix ON t (id)";
+        Assert.Empty(Analyze($"""migrationBuilder.Sql("{sql}", true);"""));
+        Assert.Empty(Analyze($"""migrationBuilder.Sql(suppressTransaction: true, sql: "{sql}");"""));
+        Assert.Empty(SqlMigrationAnalyzer.Analyze("index.sql", sql));
+    }
+
     [Fact]
     public void FilteredDeleteAndCreateIndexConcurrentlyAreSafe()
     {
@@ -275,7 +333,7 @@ public sealed class EfMigrationAnalyzerTests
             protected override void Up(MigrationBuilder migrationBuilder)
             {
                 migrationBuilder.Sql("DELETE FROM T WHERE Id = 1;");
-                migrationBuilder.Sql("CREATE INDEX CONCURRENTLY IX_T_A ON T (A);");
+                migrationBuilder.Sql("CREATE INDEX CONCURRENTLY IX_T_A ON T (A);", suppressTransaction: true);
             }
             protected override void Down(MigrationBuilder migrationBuilder) { }
         }
@@ -319,6 +377,30 @@ public sealed class EfMigrationAnalyzerTests
     {
         var findings = Analyze("migrationBuilder.AddColumn<Guid>(\"x\", \"t\", null, null, null, false, null, false, null, \"NEWID()\");");
         Assert.Equal("EF009", Assert.Single(findings).RuleId);
+    }
+
+    [Fact]
+    public void InFileScriptsAreCheckedAtEachCallSite()
+    {
+        const string source = """
+            class Scripts { public const string Delete = "DELETE FROM t"; }
+            class M : Migration {
+                static readonly string Index = "CREATE UNIQUE INDEX CONCURRENTLY ix ON t(id)";
+                const string Clear = "TRUNCATE TABLE t";
+                void Up(MigrationBuilder b) {
+                    const string local = "UPDATE t " + "SET x = 0";
+                    b.Sql(local);
+                    b.Sql(Clear);
+                    b.Sql(Scripts.Delete);
+                    b.Sql(Index);
+                    b.Sql(Index, true);
+                }
+                void Down(MigrationBuilder b) => b.DropIndex("ix");
+            }
+            """;
+        var findings = EfMigrationAnalyzer.Analyze("M.cs", source);
+        Assert.Equal([("EF010", 7), ("EF010", 8), ("EF010", 9), ("EF015", 10)],
+            findings.Select(d => (d.RuleId, d.Line)).ToArray());
     }
 
     [Fact]

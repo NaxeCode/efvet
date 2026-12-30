@@ -185,6 +185,17 @@ public class SqlMigrationAnalyzerTests
         AssertNone(Sql("DELETE FROM Accounts WHERE Id = 1;"), "EF010");
     }
     [Fact]
+    public void ConflictUpdateDoesNotHideALaterUnfilteredUpdate()
+    {
+        var results = Sql("""
+            INSERT INTO t (id) VALUES (1) ON CONFLICT (id) DO UPDATE SET id = excluded.id;
+            UPDATE t SET id = 2;
+            """, Pg);
+        var finding = Assert.Single(results);
+        Assert.Equal(("EF010", 2), (finding.RuleId, finding.Line));
+    }
+
+    [Fact]
     public void Update_WithoutWhere_ReportsEF010()
     {
         AssertHas(Sql("UPDATE Accounts SET Status = 0;"), "EF010");

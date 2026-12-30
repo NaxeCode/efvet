@@ -8,7 +8,7 @@ namespace EfVet.Tests;
 public class FormatterTests
 {
     private static readonly Diagnostic Finding = new("EF011", Severity.Info, "src/A #1.cs", 8, 12,
-        "Unbounded column", "Set maxLength", "b.AddColumn<string>()");
+        "Unbounded column", "Set maxLength", "b.AddColumn<string>()", Direction.Up);
 
     [Fact]
     public void SarifConnectsResultToDeclaredRuleAndEncodedLocation()
@@ -22,6 +22,7 @@ public class FormatterTests
         var rules = run.GetProperty("tool").GetProperty("driver").GetProperty("rules");
         Assert.Contains(rules.EnumerateArray(), r => r.GetProperty("id").GetString() == result.GetProperty("ruleId").GetString());
         Assert.Equal("note", result.GetProperty("level").GetString());
+        Assert.Equal("Up", result.GetProperty("properties").GetProperty("direction").GetString());
         var location = result.GetProperty("locations")[0].GetProperty("physicalLocation");
         Assert.Equal("src/A%20%231.cs", location.GetProperty("artifactLocation").GetProperty("uri").GetString());
         Assert.Equal(8, location.GetProperty("region").GetProperty("startLine").GetInt32());
@@ -33,7 +34,7 @@ public class FormatterTests
     {
         var output = new StringWriter();
         GitHubFormatter.Write(output, [Finding with { FilePath = "a,b:c%\n.cs", Message = "one\r\ntwo" }]);
-        Assert.Equal("::notice file=a%2Cb%3Ac%25%0A.cs,line=8,col=12,title=EF011::one%0D%0Atwo Set maxLength",
+        Assert.Equal("::notice file=a%2Cb%3Ac%25%0A.cs,line=8,col=12,title=EF011 [Up]::one%0D%0Atwo Set maxLength",
             output.ToString().TrimEnd());
     }
 
@@ -54,7 +55,7 @@ public class FormatterTests
     {
         var output = new StringWriter();
         TextFormatter.Write(output, [Finding, Finding with { Severity = Severity.Warning }]);
-        Assert.Contains("src/A #1.cs(8,12): info EF011: Unbounded column", output.ToString());
+        Assert.Contains("src/A #1.cs(8,12): info EF011 [Up]: Unbounded column", output.ToString());
         Assert.Contains("hint: Set maxLength", output.ToString());
         Assert.Contains("0 error(s), 1 warning(s), 1 info", output.ToString());
     }

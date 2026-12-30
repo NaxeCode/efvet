@@ -6,6 +6,9 @@ namespace EfVet.Core.Rules;
 public static class RuleCatalog
 {
     public static IReadOnlyList<RuleDefinition> All { get; } = Array.AsReadOnly<RuleDefinition>([
+        new("EF000", "Migration operation not checked", Info,
+            "Dynamic SQL and operations through builder aliases or helpers are not checked.",
+            "Inspect the generated SQL or builder operations manually."),
         new("EF001", "Dropping a column", Error,
             "Older application instances may still read or write the dropped column.",
             "Deploy code that stops using the column, drain older instances, then drop it."),
@@ -47,7 +50,10 @@ public static class RuleCatalog
             "Implement Down or document the recovery plan for an irreversible migration."),
         new("EF014", "Adding and removing schema in one migration", Warning,
             "Removing the old schema during expansion leaves no overlap for older instances.",
-            "Deploy the additive migration first. Remove the old schema after every caller has switched.")
+            "Deploy the additive migration first. Remove the old schema after every caller has switched."),
+        new("EF015", "Concurrent index inside a migration transaction", Warning,
+            "PostgreSQL forbids CREATE INDEX CONCURRENTLY inside a transaction block. EF Core normally wraps migrations in a transaction.",
+            "Pass suppressTransaction: true to migrationBuilder.Sql for this statement.")
     ]);
 
     private static readonly Dictionary<string, RuleDefinition> ById =

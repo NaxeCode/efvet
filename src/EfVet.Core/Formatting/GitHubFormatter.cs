@@ -15,7 +15,7 @@ public static class GitHubFormatter
                 _ => "notice"
             };
             string path = Escape(item.FilePath).Replace(":", "%3A").Replace(",", "%2C");
-            output.WriteLine($"::{level} file={path},line={item.Line},col={item.Column},title={item.RuleId}::{Escape(item.Message)} {Escape(item.Suggestion)}");
+            output.WriteLine($"::{level} file={path},line={item.Line},col={item.Column},title={item.RuleId} [{item.Direction}]::{Escape(item.Message)} {Escape(item.Suggestion)}");
         }
     }
 

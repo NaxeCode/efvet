@@ -10,7 +10,7 @@ public static class JsonFormatter
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter<Severity>(JsonNamingPolicy.CamelCase) }
+        Converters = { new JsonStringEnumConverter<Severity>(JsonNamingPolicy.CamelCase), new JsonStringEnumConverter<Direction>() }
     };
 
     public static void Write(TextWriter output, IReadOnlyList<Diagnostic> diagnostics) =>

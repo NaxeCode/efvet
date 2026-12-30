@@ -8,26 +8,38 @@ namespace EfVet.Core.Analyzers;
 
 public static partial class EfMigrationAnalyzer
 {
-    static partial void InspectSql(InvocationExpressionSyntax call, LiteralExpressionSyntax literal,
-        bool isDefault, AnalysisContext context, SqlDialect dialect, ref bool schema)
-    {
-        if (!literal.IsKind(SyntaxKind.StringLiteralExpression)) return;
-        var token = literal.Token;
-        string sql = token.ValueText;
-        if (isDefault)
-        {
-            if (SqlMigrationAnalyzer.HasVolatileDefault(sql)) context.Report("EF009", call.SpanStart, call.Span.End - 1);
-            return;
-        }
+    private static readonly Lazy<MetadataReference> CoreLibrary = new(() =>
+        MetadataReference.CreateFromFile(typeof(string).Assembly.Location));
 
+    private static string? ResolveSql(ExpressionSyntax expression, ref SemanticModel? model)
+    {
+        if (expression is LiteralExpressionSyntax literal) return literal.Token.Value as string;
+        if (expression is InterpolatedStringExpressionSyntax or InvocationExpressionSyntax) return null;
+
+        // Bind only files that reference a script. Roslyn handles lexical scope and constant folding.
+        var tree = expression.SyntaxTree;
+        model ??= CSharpCompilation.Create("Migration", [tree], [CoreLibrary.Value]).GetSemanticModel(tree);
+        if (model.GetConstantValue(expression) is { HasValue: true, Value: string sql }) return sql;
+        if (model.GetSymbolInfo(expression).Symbol is IFieldSymbol
+            { IsStatic: true, IsReadOnly: true, Type.SpecialType: SpecialType.System_String } field &&
+            field.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax
+            { Initializer.Value: var initializer } &&
+            model.GetConstantValue(initializer) is { HasValue: true, Value: string script }) return script;
+        return null;
+    }
+
+    private static bool InspectSql(InvocationExpressionSyntax call, ExpressionSyntax expression, string sql,
+        AnalysisContext context, SqlDialect dialect)
+    {
         var decoded = SourceText.From(sql);
         var ignores = new SuppressionParser(decoded);
-        schema |= SqlMigrationAnalyzer.Scan(sql, dialect, ignores.AddComment, (id, offset, start, end) =>
+        return SqlMigrationAnalyzer.Scan(sql, dialect, ignores.AddComment, (id, offset, start, end) =>
         {
             if (ignores.Ignores(id, decoded.Lines.IndexOf(start), decoded.Lines.IndexOf(end))) return;
-            int location = SourceOffset(token, context.Text, decoded, offset);
+            int location = expression is LiteralExpressionSyntax literal
+                ? SourceOffset(literal.Token, context.Text, decoded, offset) : expression.SpanStart;
             context.Report(id, location, call.Span.End - 1, call.SpanStart);
-        });
+        }, migrationTransaction: new Arguments(call.ArgumentList.Arguments).Value("suppressTransaction", 1) is not true);
     }
 
     private static int SourceOffset(SyntaxToken token, SourceText source, SourceText decoded, int offset)

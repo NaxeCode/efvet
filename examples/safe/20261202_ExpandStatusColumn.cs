@@ -13,9 +13,7 @@ public partial class ExpandStatusColumn : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        // efvet-ignore EF001: roll back writers before dropping the new column
         migrationBuilder.DropColumn("StatusCode", "Accounts");
-        // efvet-ignore EF001: State remains available to the previous release
         migrationBuilder.DropColumn("Status", "Accounts");
     }
 }
